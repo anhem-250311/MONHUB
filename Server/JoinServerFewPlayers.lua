@@ -1,20 +1,10 @@
 local isHopping = false
 
 local SEAS = {
-	[2753915549] = { name = "Sea 1", id = 2753915549 },
-	[4442272183] = { name = "Sea 2", id = 4442272183 },
-	[7449423635] = { name = "Sea 3", id = 7449423635 },
+	[2753915549] = "Sea 1",
+	[4442272183] = "Sea 2",
+	[7449423635] = "Sea 3",
 }
-
-local function notify(title, text)
-	pcall(function()
-		game:GetService("StarterGui"):SetCore("SendNotification", {
-			Title = title,
-			Text = text,
-			Duration = 4,
-		})
-	end)
-end
 
 nut("Join Server Few Players", function()
 	if isHopping then
@@ -23,130 +13,127 @@ nut("Join Server Few Players", function()
 	isHopping = true
 
 	task.spawn(function()
-		local HttpService = game:GetService("HttpService")
-		local TeleportService = game:GetService("TeleportService")
-		local localPlayer = game:GetService("Players").LocalPlayer
-		local req = request or http_request or (syn and syn.request)
+		local Players = game:GetService("Players")
+		local StarterGui = game:GetService("StarterGui")
+		local localPlayer = Players.LocalPlayer
+		local playerGui = localPlayer and localPlayer:FindFirstChild("PlayerGui")
 
-		if not localPlayer then
+		if not playerGui then
 			isHopping = false
 			return
 		end
 
-		local currentPlace = game.PlaceId
-		local sea = SEAS[currentPlace] or {
-			name = "Place " .. tostring(currentPlace),
-			id = currentPlace,
-		}
+		local seaName = SEAS[game.PlaceId] or ("Place " .. tostring(game.PlaceId))
 
-		notify("Tìm server ít người", "Đang lọc cụm gần ở " .. sea.name .. "...")
-
-		local tpFailed = false
-		local restrictedCount = 0
-		local failConn = TeleportService.TeleportInitFailed:Connect(function(player, _, errMsg)
-			if player == localPlayer then
-				tpFailed = true
-				local msg = tostring(errMsg or ""):lower()
-				if msg:find("restrict") or msg:find("773") or msg:find("hạn chế") then
-					restrictedCount += 1
-				end
-			end
-		end)
-
-		local function finish()
-			if failConn then
-				failConn:Disconnect()
-				failConn = nil
-			end
-			isHopping = false
+		local function notify(title, text)
+			pcall(StarterGui.SetCore, StarterGui, "SendNotification", {
+				Title = title,
+				Text = text,
+				Duration = 4,
+			})
 		end
 
-		local function getBody(url)
-			local ok, res = pcall(function()
-				return game:HttpGet(url)
-			end)
-			if ok and type(res) == "string" and res ~= "" then
-				return res
+		local function clickBtn(btn)
+			if not btn or not btn:IsA("GuiButton") then
+				return false
 			end
-			if type(req) == "function" then
-				local rOk, r = pcall(req, {
-					Url = url,
-					Method = "GET",
-					Headers = { Accept = "application/json" },
-				})
-				if rOk and type(r) == "table" and (not r.StatusCode or r.StatusCode < 400) then
-					return r.Body
-				end
+			if type(firesignal) == "function" then
+				pcall(firesignal, btn.MouseButton1Click)
+				pcall(firesignal, btn.Activated)
+				return true
 			end
+			return false
 		end
 
-		local tried = {}
-		local cursor = ""
-
-		for _ = 1, 10 do
-			local url = "https://games." .. "roblox.com" .. "/v1/games/" .. tostring(sea.id)
-				.. "/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=true"
-				.. (cursor ~= "" and "&cursor=" .. HttpService:UrlEncode(cursor) or "")
-
-			local raw = getBody(url)
-			local ok, page = pcall(HttpService.JSONDecode, HttpService, raw or "")
-			if not ok or type(page) ~= "table" or type(page.data) ~= "table" then
-				break
-			end
-
-			local candidates = {}
-			for _, s in ipairs(page.data) do
-				local n = tonumber(s.playing)
-				local ping = tonumber(s.ping)
-				if s.id and s.id ~= game.JobId and not tried[s.id] and n and n >= 2 and n <= 5 and ping and ping <= 110 then
-					table.insert(candidates, { id = s.id, playing = n, ping = ping })
-				end
-			end
-
-			table.sort(candidates, function(a, b)
-				return a.ping < b.ping
-			end)
-
-			for _, pick in ipairs(candidates) do
-				if restrictedCount >= 3 then
+		-- 1. Tìm bảng ServerBrowser của Blox Fruits (tự động đúng theo Sea hiện tại)
+		local browser = playerGui:FindFirstChild("ServerBrowser")
+		if not browser then
+			for _, gui in ipairs(playerGui:GetChildren()) do
+				if gui:IsA("ScreenGui") and gui.Name:lower():find("server") then
+					browser = gui
 					break
 				end
+			end
+		end
 
-				tried[pick.id] = true
-				tpFailed = false
-
-				local callOk = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, sea.id, pick.id, localPlayer)
-				if callOk then
-					local waitUntil = os.clock() + 3.5
-					while os.clock() < waitUntil and not tpFailed do
-						task.wait(0.2)
-					end
-					if not tpFailed then
-						notify("Đang vào " .. sea.name, ("Server %d người (%dms)"):format(pick.playing, pick.ping))
-						finish()
-						return
+		-- Nếu bảng chưa mở, tìm nút mở Servers trên thanh UI trên cùng và bấm
+		if not browser or (browser:IsA("ScreenGui") and not browser.Enabled) then
+			for _, obj in ipairs(playerGui:GetDescendants()) do
+				if obj:IsA("GuiButton") then
+					local n = obj.Name:lower()
+					local t = obj:IsA("TextButton") and obj.Text:lower() or ""
+					if n:find("server") or t:find("server") then
+						clickBtn(obj)
+						task.wait(0.6)
+						browser = playerGui:FindFirstChild("ServerBrowser") or browser
+						if browser and (not browser:IsA("ScreenGui") or browser.Enabled) then
+							break
+						end
 					end
 				end
 			end
+		end
 
-			if restrictedCount >= 3 then
-				break
-			end
+		if not browser then
+			notify("Chưa thấy bảng Server", "Hãy bấm nút Servers ở góc trên màn hình rồi bấm lại")
+			isHopping = false
+			return
+		end
 
-			cursor = page.nextPageCursor or ""
-			if cursor == "" then
-				break
+		if browser:IsA("ScreenGui") then
+			browser.Enabled = true
+		end
+		for _, child in ipairs(browser:GetChildren()) do
+			if child:IsA("GuiObject") then
+				child.Visible = true
 			end
 		end
 
-		if restrictedCount >= 3 then
-			notify("Bị chặn vùng API", "Tự chuyển sang ghép server tự động...")
-			task.wait(1)
-			pcall(TeleportService.Teleport, TeleportService, sea.id, localPlayer)
+		notify("Đang quét " .. seaName, "Tìm phòng 1 - 3 người trong danh sách VNG...")
+		task.wait(1.2) -- Đợi game tải danh sách phòng của Sea hiện tại
+
+		-- 2. Quét từng dòng tìm số người "1/12", "2/12", "3/12"
+		local bestBtn, bestCount
+		for _, lbl in ipairs(browser:GetDescendants()) do
+			if lbl:IsA("TextLabel") and lbl.Text then
+				local cur, maxP = lbl.Text:match("^(%d+)%s*/%s*(%d+)$")
+				local n = tonumber(cur)
+				if n and n >= 1 and n <= 3 and tonumber(maxP) == 12 then
+					local container = lbl.Parent
+					for _ = 1, 3 do
+						if not container then
+							break
+						end
+						for _, btn in ipairs(container:GetDescendants()) do
+							if btn:IsA("GuiButton") then
+								local bn = btn.Name:lower()
+								local bt = btn:IsA("TextButton") and btn.Text:lower() or ""
+								if bn:find("join") or bt:find("join") or bt:find("vào") then
+									if not bestCount or n < bestCount then
+										bestCount = n
+										bestBtn = btn
+									end
+									break
+								end
+							end
+						end
+						if bestBtn and bestCount == 1 then
+							break
+						end
+						container = container.Parent
+					end
+				end
+			end
+		end
+
+		if bestBtn then
+			notify("Đang vào " .. seaName, ("Phòng %d/12 người..."):format(bestCount))
+			clickBtn(bestBtn)
 		else
-			notify("Không tìm thấy", "Không có server gần <= 5 người ở " .. sea.name)
+			notify("Chưa có phòng <= 3", "Bấm Refresh trên bảng Server Browser của game rồi thử lại")
 		end
 
-		finish()
+		task.wait(2)
+		isHopping = false
 	end)
 end)
