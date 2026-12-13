@@ -42,9 +42,11 @@ nut("Join Server Few Players", function()
 		notify("Tìm server ít người", "Đang quét " .. sea.name .. "...")
 
 		local tpFailed = false
-		local failConn = TeleportService.TeleportInitFailed:Connect(function(player)
+		local lastErr = ""
+		local failConn = TeleportService.TeleportInitFailed:Connect(function(player, _, errMsg)
 			if player == localPlayer then
 				tpFailed = true
+				lastErr = tostring(errMsg or "")
 			end
 		end)
 
@@ -92,7 +94,7 @@ nut("Join Server Few Players", function()
 			local candidates = {}
 			for _, s in ipairs(page.data) do
 				local n = tonumber(s.playing)
-				if s.id and s.id ~= game.JobId and not tried[s.id] and n and n >= 1 and n <= 3 then
+				if s.id and s.id ~= game.JobId and not tried[s.id] and n and n >= 2 and n <= 4 then
 					table.insert(candidates, { id = s.id, playing = n })
 				end
 			end
@@ -101,15 +103,16 @@ nut("Join Server Few Players", function()
 				local pick = table.remove(candidates, math.random(1, #candidates))
 				tried[pick.id] = true
 				tpFailed = false
+				lastErr = ""
 
 				local callOk = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, sea.id, pick.id, localPlayer)
 				if callOk then
-					notify("Đang vào " .. sea.name, "Server " .. pick.playing .. " người...")
 					local waitUntil = os.clock() + 4
 					while os.clock() < waitUntil and not tpFailed do
 						task.wait(0.2)
 					end
 					if not tpFailed then
+						notify("Đang vào " .. sea.name, "Server " .. pick.playing .. " người...")
 						finish()
 						return
 					end
@@ -122,7 +125,7 @@ nut("Join Server Few Players", function()
 			end
 		end
 
-		notify("Không tìm thấy", "Hết server <= 3 người ở " .. sea.name)
+		notify("Không vào được", lastErr ~= "" and lastErr or ("Hết server khả dụng ở " .. sea.name))
 		finish()
 	end)
 end)
