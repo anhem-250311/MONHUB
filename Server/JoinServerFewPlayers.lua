@@ -39,14 +39,17 @@ nut("Join Server Few Players", function()
 			id = currentPlace,
 		}
 
-		notify("Tìm server ít người", "Đang quét " .. sea.name .. "...")
+		notify("Tìm server ít người", "Đang lọc cụm gần ở " .. sea.name .. "...")
 
 		local tpFailed = false
-		local lastErr = ""
+		local restrictedCount = 0
 		local failConn = TeleportService.TeleportInitFailed:Connect(function(player, _, errMsg)
 			if player == localPlayer then
 				tpFailed = true
-				lastErr = tostring(errMsg or "")
+				local msg = tostring(errMsg or ""):lower()
+				if msg:find("restrict") or msg:find("773") or msg:find("hạn chế") then
+					restrictedCount += 1
+				end
 			end
 		end)
 
@@ -80,7 +83,7 @@ nut("Join Server Few Players", function()
 		local tried = {}
 		local cursor = ""
 
-		for _ = 1, 15 do
+		for _ = 1, 10 do
 			local url = "https://games." .. "roblox.com" .. "/v1/games/" .. tostring(sea.id)
 				.. "/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=true"
 				.. (cursor ~= "" and "&cursor=" .. HttpService:UrlEncode(cursor) or "")
@@ -94,29 +97,40 @@ nut("Join Server Few Players", function()
 			local candidates = {}
 			for _, s in ipairs(page.data) do
 				local n = tonumber(s.playing)
-				if s.id and s.id ~= game.JobId and not tried[s.id] and n and n >= 2 and n <= 4 then
-					table.insert(candidates, { id = s.id, playing = n })
+				local ping = tonumber(s.ping)
+				if s.id and s.id ~= game.JobId and not tried[s.id] and n and n >= 2 and n <= 5 and ping and ping <= 110 then
+					table.insert(candidates, { id = s.id, playing = n, ping = ping })
 				end
 			end
 
-			while #candidates > 0 do
-				local pick = table.remove(candidates, math.random(1, #candidates))
+			table.sort(candidates, function(a, b)
+				return a.ping < b.ping
+			end)
+
+			for _, pick in ipairs(candidates) do
+				if restrictedCount >= 3 then
+					break
+				end
+
 				tried[pick.id] = true
 				tpFailed = false
-				lastErr = ""
 
 				local callOk = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, sea.id, pick.id, localPlayer)
 				if callOk then
-					local waitUntil = os.clock() + 4
+					local waitUntil = os.clock() + 3.5
 					while os.clock() < waitUntil and not tpFailed do
 						task.wait(0.2)
 					end
 					if not tpFailed then
-						notify("Đang vào " .. sea.name, "Server " .. pick.playing .. " người...")
+						notify("Đang vào " .. sea.name, ("Server %d người (%dms)"):format(pick.playing, pick.ping))
 						finish()
 						return
 					end
 				end
+			end
+
+			if restrictedCount >= 3 then
+				break
 			end
 
 			cursor = page.nextPageCursor or ""
@@ -125,7 +139,14 @@ nut("Join Server Few Players", function()
 			end
 		end
 
-		notify("Không vào được", lastErr ~= "" and lastErr or ("Hết server khả dụng ở " .. sea.name))
+		if restrictedCount >= 3 then
+			notify("Bị chặn vùng API", "Tự chuyển sang ghép server tự động...")
+			task.wait(1)
+			pcall(TeleportService.Teleport, TeleportService, sea.id, localPlayer)
+		else
+			notify("Không tìm thấy", "Không có server gần <= 5 người ở " .. sea.name)
+		end
+
 		finish()
 	end)
 end)
