@@ -1,5 +1,21 @@
 local isHopping = false
 
+local SEAS = {
+	[2753915549] = { name = "Sea 1", id = 2753915549 },
+	[4442272183] = { name = "Sea 2", id = 4442272183 },
+	[7449423635] = { name = "Sea 3", id = 7449423635 },
+}
+
+local function notify(title, text)
+	pcall(function()
+		game:GetService("StarterGui"):SetCore("SendNotification", {
+			Title = title,
+			Text = text,
+			Duration = 4,
+		})
+	end)
+end
+
 nut("Join Server Few Players", function()
 	if isHopping then
 		return
@@ -12,11 +28,18 @@ nut("Join Server Few Players", function()
 		local localPlayer = game:GetService("Players").LocalPlayer
 		local req = request or http_request or (syn and syn.request)
 
-		local placeId = game.PlaceId
-		if not localPlayer or placeId == 0 then
+		if not localPlayer then
 			isHopping = false
 			return
 		end
+
+		local currentPlace = game.PlaceId
+		local sea = SEAS[currentPlace] or {
+			name = "Place " .. tostring(currentPlace),
+			id = currentPlace,
+		}
+
+		notify("Tìm server ít người", "Đang quét " .. sea.name .. "...")
 
 		local tpFailed = false
 		local failConn = TeleportService.TeleportInitFailed:Connect(function(player)
@@ -56,7 +79,7 @@ nut("Join Server Few Players", function()
 		local cursor = ""
 
 		for _ = 1, 15 do
-			local url = "https://games." .. "roblox.com" .. "/v1/games/" .. tostring(placeId)
+			local url = "https://games." .. "roblox.com" .. "/v1/games/" .. tostring(sea.id)
 				.. "/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=true"
 				.. (cursor ~= "" and "&cursor=" .. HttpService:UrlEncode(cursor) or "")
 
@@ -70,17 +93,18 @@ nut("Join Server Few Players", function()
 			for _, s in ipairs(page.data) do
 				local n = tonumber(s.playing)
 				if s.id and s.id ~= game.JobId and not tried[s.id] and n and n >= 1 and n <= 3 then
-					table.insert(candidates, s.id)
+					table.insert(candidates, { id = s.id, playing = n })
 				end
 			end
 
 			while #candidates > 0 do
-				local targetId = table.remove(candidates, math.random(1, #candidates))
-				tried[targetId] = true
+				local pick = table.remove(candidates, math.random(1, #candidates))
+				tried[pick.id] = true
 				tpFailed = false
 
-				local callOk = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, placeId, targetId, localPlayer)
+				local callOk = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, sea.id, pick.id, localPlayer)
 				if callOk then
+					notify("Đang vào " .. sea.name, "Server " .. pick.playing .. " người...")
 					local waitUntil = os.clock() + 4
 					while os.clock() < waitUntil and not tpFailed do
 						task.wait(0.2)
@@ -98,6 +122,7 @@ nut("Join Server Few Players", function()
 			end
 		end
 
+		notify("Không tìm thấy", "Hết server <= 3 người ở " .. sea.name)
 		finish()
 	end)
 end)
