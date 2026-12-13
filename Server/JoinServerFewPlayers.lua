@@ -1,7 +1,15 @@
 local isHopping = false
 
+local SEA_PLACE_IDS = {
+	[2753915549] = true, -- Sea 1
+	[4442272183] = true, -- Sea 2
+	[7449423635] = true, -- Sea 3
+}
+
 nut("Join Server Few Players", function()
-	if isHopping then return end
+	if isHopping then
+		return
+	end
 	isHopping = true
 
 	task.spawn(function()
@@ -10,9 +18,26 @@ nut("Join Server Few Players", function()
 		local localPlayer = game:GetService("Players").LocalPlayer
 		local req = request or http_request or (syn and syn.request)
 
-		if not localPlayer then
+		local placeId = game.PlaceId
+		if not localPlayer or not SEA_PLACE_IDS[placeId] then
 			isHopping = false
 			return
+		end
+
+		local failed = {}
+		local failConn
+		failConn = TeleportService.TeleportInitFailed:Connect(function(player)
+			if player == localPlayer then
+				isHopping = false
+			end
+		end)
+
+		local function cleanup()
+			if failConn then
+				failConn:Disconnect()
+				failConn = nil
+			end
+			isHopping = false
 		end
 
 		local function getBody(url)
@@ -36,7 +61,7 @@ nut("Join Server Few Players", function()
 
 		local cursor = ""
 		for _ = 1, 10 do
-			local url = "https://games." .. "roblox.com" .. "/v1/games/" .. game.PlaceId
+			local url = "https://games." .. "roblox.com" .. "/v1/games/" .. tostring(placeId)
 				.. "/servers/Public?sortOrder=Asc&limit=100&excludeFullGames=true"
 				.. (cursor ~= "" and "&cursor=" .. HttpService:UrlEncode(cursor) or "")
 
@@ -46,12 +71,24 @@ nut("Join Server Few Players", function()
 				break
 			end
 
+			local candidates = {}
 			for _, s in ipairs(page.data) do
 				local n = tonumber(s.playing)
-				if s.id ~= game.JobId and n and n <= 3 then
-					if pcall(TeleportService.TeleportToPlaceInstance, TeleportService, game.PlaceId, s.id, localPlayer) then
-						task.wait(3)
-						isHopping = false
+				if s.id and s.id ~= game.JobId and not failed[s.id] and n and n >= 1 and n <= 3 then
+					table.insert(candidates, s.id)
+				end
+			end
+
+			while #candidates > 0 do
+				local idx = math.random(1, #candidates)
+				local targetId = table.remove(candidates, idx)
+				failed[targetId] = true
+
+				local tpOk = pcall(TeleportService.TeleportToPlaceInstance, TeleportService, placeId, targetId, localPlayer)
+				if tpOk then
+					task.wait(4)
+					if game.JobId == targetId then
+						cleanup()
 						return
 					end
 				end
@@ -63,7 +100,6 @@ nut("Join Server Few Players", function()
 			end
 		end
 
-		-- Mở khóa lại nút nếu quét hết 10 trang mà chưa tìm được server <= 3 người
-		isHopping = false
+		cleanup()
 	end)
 end)
