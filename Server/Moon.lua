@@ -2,7 +2,7 @@ local Lighting = game:GetService("Lighting")
 
 local MOON_PHASES = {
 	["9709149431"] = "8/8 (Full Moon)",
-	["9709149052"] = "7/8 (Sắp Full Moon)",
+	["9709149052"] = "7/8 (Will Full Moon)",
 	["9709143733"] = "6/8",
 	["9709150401"] = "5/8",
 	["9709149680"] = "4/8",
